@@ -1,0 +1,245 @@
+// DC Space API — MongoDB. Source: dc-space/back-end + extensions (user.school_id, incident_report).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum user_role_code {
+  admin
+  faculty
+  student
+}
+
+enum event_status_code {
+  draft
+  published
+  archived
+}
+
+enum attendance_status_code {
+  present
+  late
+  absent
+}
+
+model user {
+  user_id         String         @id @default(auto()) @map("_id") @db.ObjectId
+  email           String         @unique
+  password_hash   String
+  first_name      String
+  last_name       String
+  role_code       user_role_code
+  profile_image   String?
+  school_id       String?        @db.ObjectId
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
+  created_by      String?
+  updated_by      String?
+  is_deleted      Boolean        @default(false)
+  school          school?        @relation(fields: [school_id], references: [school_id])
+  attendance      attendance_record[]
+  certificates    certificate[]
+  organized_event event[]        @relation("event_organizer")
+  event_bookmarks event_bookmark[]
+  incident_reports_submitted incident_report[] @relation("report_reporter")
+  incident_reports_assigned  incident_report[] @relation("report_assignee")
+}
+
+model school {
+  school_id    String   @id @default(auto()) @map("_id") @db.ObjectId
+  school_name  String
+  school_code  String   @unique
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+  created_by   String?
+  updated_by   String?
+  is_deleted   Boolean  @default(false)
+  courses      course[]
+  events       event[]
+  users        user[]
+}
+
+model course {
+  course_id      String   @id @default(auto()) @map("_id") @db.ObjectId
+  school_id      String   @db.ObjectId
+  course_name    String
+  course_code    String   @unique
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+  created_by     String?
+  updated_by     String?
+  is_deleted     Boolean  @default(false)
+  school         school   @relation(fields: [school_id], references: [school_id])
+  events         event[]
+  attendance     attendance_record[]
+  certificates   certificate[]
+}
+
+model event {
+  event_id                         String                @id @default(auto()) @map("_id") @db.ObjectId
+  reference_code                   String                @unique
+  event_name                       String
+  event_description                String?
+  event_date                       DateTime
+  venue_name                       String
+  event_type_code                  String
+  event_status_code                event_status_code
+  organizer_user_id                String                @db.ObjectId
+  school_id                        String                @db.ObjectId
+  course_id                        String                @db.ObjectId
+  start_time                       String
+  end_time                         String
+  total_duration_minutes           Int
+  minimum_attendance_minutes       Int
+  created_at                       DateTime              @default(now())
+  updated_at                       DateTime              @updatedAt
+  created_by                       String?
+  updated_by                       String?
+  is_deleted                       Boolean               @default(false)
+  organizer                        user                  @relation("event_organizer", fields: [organizer_user_id], references: [user_id])
+  school                           school                @relation(fields: [school_id], references: [school_id])
+  course                           course                @relation(fields: [course_id], references: [course_id])
+  assets                           event_asset[]
+  attendance_sessions              attendance_session[]
+  attendance_records               attendance_record[]
+  certificates                     certificate[]
+  event_bookmarks                  event_bookmark[]
+  incident_reports                 incident_report[]
+}
+
+model event_bookmark {
+  event_bookmark_id String   @id @default(auto()) @map("_id") @db.ObjectId
+  event_id          String   @db.ObjectId
+  user_id           String   @db.ObjectId
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+  created_by        String?
+  updated_by        String?
+  is_deleted        Boolean  @default(false)
+  event             event    @relation(fields: [event_id], references: [event_id])
+  user              user     @relation(fields: [user_id], references: [user_id])
+
+  @@unique([event_id, user_id])
+}
+
+model event_asset {
+  event_asset_id      String   @id @default(auto()) @map("_id") @db.ObjectId
+  event_id            String   @db.ObjectId
+  asset_type_code     String
+  asset_url           String
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+  created_by          String?
+  updated_by          String?
+  is_deleted          Boolean  @default(false)
+  event               event    @relation(fields: [event_id], references: [event_id])
+}
+
+model attendance_session {
+  attendance_session_id String   @id @default(auto()) @map("_id") @db.ObjectId
+  event_id              String   @db.ObjectId
+  session_name          String
+  start_time_utc        DateTime
+  end_time_utc          DateTime
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+  created_by            String?
+  updated_by            String?
+  is_deleted            Boolean  @default(false)
+  event                 event    @relation(fields: [event_id], references: [event_id])
+}
+
+model attendance_record {
+  attendance_record_id       String                 @id @default(auto()) @map("_id") @db.ObjectId
+  event_id                   String                 @db.ObjectId
+  user_id                    String                 @db.ObjectId
+  course_id                  String                 @db.ObjectId
+  attendance_status_code     attendance_status_code
+  attendance_minutes         Int
+  check_in_at_utc            DateTime?
+  check_out_at_utc           DateTime?
+  created_at                 DateTime               @default(now())
+  updated_at                 DateTime               @updatedAt
+  created_by                 String?
+  updated_by                 String?
+  is_deleted                 Boolean                @default(false)
+  event                      event                  @relation(fields: [event_id], references: [event_id])
+  user                       user                   @relation(fields: [user_id], references: [user_id])
+  course                     course                 @relation(fields: [course_id], references: [course_id])
+
+  @@index([event_id, user_id])
+  @@index([event_id, attendance_status_code])
+}
+
+model certificate_template {
+  certificate_template_id String   @id @default(auto()) @map("_id") @db.ObjectId
+  template_name           String
+  template_url            String
+  version_code            String
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
+  created_by              String?
+  updated_by              String?
+  is_deleted              Boolean  @default(false)
+  certificates            certificate[]
+}
+
+model certificate {
+  certificate_id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  reference_code            String   @unique
+  event_id                  String   @db.ObjectId
+  user_id                   String   @db.ObjectId
+  course_id                 String   @db.ObjectId
+  certificate_template_id   String   @db.ObjectId
+  issued_at_utc             DateTime
+  certificate_url           String
+  created_at                DateTime @default(now())
+  updated_at                DateTime @updatedAt
+  created_by                String?
+  updated_by                String?
+  is_deleted                Boolean  @default(false)
+  event                     event    @relation(fields: [event_id], references: [event_id])
+  user                      user     @relation(fields: [user_id], references: [user_id])
+  course                    course   @relation(fields: [course_id], references: [course_id])
+  template                  certificate_template @relation(fields: [certificate_template_id], references: [certificate_template_id])
+}
+
+model dashboard_snapshot {
+  dashboard_snapshot_id     String   @id @default(auto()) @map("_id") @db.ObjectId
+  snapshot_code             String   @unique
+  total_events              Int
+  total_students            Int
+  total_attendance_records  Int
+  total_certificates        Int
+  upcoming_events_count     Int
+  created_at                DateTime @default(now())
+  updated_at                DateTime @updatedAt
+  created_by                String?
+  updated_by                String?
+  is_deleted                Boolean  @default(false)
+}
+
+/// Admin feed: user-submitted reports (e.g. attendance errors). Distinct from events.
+model incident_report {
+  incident_report_id String   @id @default(auto()) @map("_id") @db.ObjectId
+  event_id           String   @db.ObjectId
+  reporter_user_id   String   @db.ObjectId
+  assignee_user_id   String?  @db.ObjectId
+  report_type_code   String
+  summary_text       String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+  created_by         String?
+  updated_by         String?
+  is_deleted         Boolean  @default(false)
+  event              event    @relation(fields: [event_id], references: [event_id])
+  reporter           user     @relation("report_reporter", fields: [reporter_user_id], references: [user_id])
+  assignee           user?    @relation("report_assignee", fields: [assignee_user_id], references: [user_id])
+
+  @@index([created_at])
+}
